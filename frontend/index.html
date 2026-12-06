@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DroughtCast</title>
+<style>
+:root{
+  color-scheme:light;
+  --page:#f5f6f6;--surface:#ffffff;--ink:#191919;--ink-2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--line:rgba(11,11,11,.10);
+  --hover:rgba(11,11,11,.04);--sel:rgba(37,125,224,.10);--accent:#257de0;
+  --s1:#257de0;--s2:#f47230;--trend:#8c8c8c;
+  --wet:#338ced;--dry:#ec4647;--wet-fill:rgba(51,140,237,.32);--dry-fill:rgba(236,70,71,.32);
+  --d3:#b3261e;--d2:#ec4647;--d1:#f6a6a3;--mid:#efefef;--w1:#9dc8f7;--w2:#338ced;--w3:#1757ac;
+  --warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;--neutral:#9c9c9c;
+  --band:rgba(11,11,11,.035);
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --page:#0b0f12;--surface:#141a1f;--ink:#efefef;--ink-2:#9c9c9c;--grid:#262e35;--axis:#3d474f;--line:rgba(255,255,255,.10);
+  --hover:rgba(255,255,255,.05);--sel:rgba(51,140,237,.16);--accent:#338ced;
+  --s1:#338ced;--s2:#e76624;--trend:#8a8a8a;
+  --wet:#519ced;--dry:#eb6263;--wet-fill:rgba(81,156,237,.30);--dry-fill:rgba(235,98,99,.30);
+  --d3:#f4a09f;--d2:#d95455;--d1:#6e3433;--mid:#2a3036;--w1:#1f4a80;--w2:#2f7fd6;--w3:#84b9f3;
+  --band:rgba(255,255,255,.035);
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:300px 1fr;min-height:100vh}
+/* sidebar */
+aside{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;height:100vh;position:sticky;top:0}
+.brand{padding:18px 18px 10px}
+.brand h1{font-size:18px;margin:0;letter-spacing:-.01em}
+.brand p{margin:2px 0 0;color:var(--ink-2);font-size:12px}
+.overview{margin:6px 18px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.overview b{font-size:20px;display:block;line-height:1.2}
+.overview span{color:var(--ink-2)}
+.tools{display:flex;gap:6px;padding:0 18px 10px}
+.tools input{flex:1;min-width:0;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--page)}
+.tools select{padding:7px 6px;border:1px solid var(--line);border-radius:6px;background:var(--page)}
+.list{overflow:auto;flex:1;padding:0 8px 12px}
+.drow{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px;cursor:pointer}
+.drow:hover{background:var(--hover)}
+.drow[aria-current="true"]{background:var(--sel)}
+.drow .nm{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow .pct{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:12px;text-align:right}
+.drow .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--grid);overflow:hidden}
+.drow .bar i{display:block;height:100%;border-radius:2px;background:var(--dry)}
+.listhead{display:flex;justify-content:space-between;color:var(--ink-2);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:4px 10px}
+/* main */
+main{padding:22px 28px 40px;max-width:1180px;width:100%;transition:opacity .15s}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.top h2{font-size:26px;margin:0;letter-spacing:-.015em}
+.top .asof{color:var(--ink-2);font-size:13px}
+.tabs{display:flex;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:3px}
+.tabs button{border:0;background:none;padding:6px 14px;border-radius:6px;cursor:pointer;color:var(--ink-2)}
+.tabs button[aria-selected="true"]{background:var(--sel);color:var(--ink);font-weight:500}
+.banner{background:#fff3d6;color:#5c3b00;border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:13px}
+.err{color:var(--critical);margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px}
+.card h3{margin:0;font-size:15px}
+.card .sub{color:var(--ink-2);font-size:12.5px;margin:2px 0 0}
+.chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+/* stat row */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:14px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.stat .lbl{color:var(--ink-2);font-size:12px}
+.stat .val{font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1.2;margin:2px 0}
+.stat .meta{font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.prob{height:6px;border-radius:3px;background:var(--grid);overflow:hidden;margin-top:8px}
+.prob i{display:block;height:100%;background:var(--dry);border-radius:3px}
+.cat{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--ink)}
+.cat svg{flex:none}
+/* controls */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:5px 10px;cursor:pointer;color:var(--ink-2);font-size:12.5px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--sel);color:var(--ink);font-weight:500}
+.ctrls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-2);cursor:pointer}
+.ghost{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:5px 10px;font-size:12.5px;cursor:pointer;color:var(--ink-2)}
+.ghost[hidden]{display:none}
+/* charts */
+.chart{position:relative;user-select:none;touch-action:pan-y}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart svg:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+.tick{fill:var(--ink-2);font-size:11px;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--ink-2);font-size:12px;align-items:center}
+.legend>span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:16px;height:0}
+.grad{display:inline-block;width:160px;height:8px;border-radius:4px}
+.hint{color:var(--ink-2);font-size:12px;margin:8px 0 0}
+#tip{position:fixed;pointer-events:none;z-index:10;background:var(--surface);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 6px 24px rgba(0,0,0,.14);padding:8px 10px;font-size:12.5px;min-width:160px;max-width:300px;display:none}
+#tip .t{color:var(--ink-2);font-size:11.5px;margin-bottom:4px}
+#tip .r{display:flex;align-items:center;gap:12px;justify-content:space-between}
+#tip .r b{font-variant-numeric:tabular-nums}
+#tip .k{display:inline-flex;align-items:center;gap:6px;color:var(--ink-2)}
+#tip .k i{width:12px;height:2px;border-radius:1px;display:inline-block}
+#tip .x{margin:2px 0 4px}
+#tip .why{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);color:var(--ink)}
+/* misses */
+.misses{display:grid;gap:6px;margin-top:12px}
+.miss{display:grid;grid-template-columns:52px 70px 1fr;gap:10px;align-items:start;text-align:left;background:none;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.miss:hover,.miss[aria-pressed="true"]{background:var(--hover)}
+.miss[aria-pressed="true"]{border-color:var(--accent)}
+.miss .yr{font-weight:600}
+.miss .off{font-variant-numeric:tabular-nums}
+.miss .rs{color:var(--ink-2)}
+.empty{color:var(--ink-2);font-size:13px;padding:6px 0;margin:0}
+/* accuracy */
+.acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.acc .card{margin:0}
+.cmp{display:grid;grid-template-columns:110px 1fr 56px;gap:6px 10px;align-items:center;font-size:12.5px;margin-top:12px}
+.cmp .b{height:10px;border-radius:0 4px 4px 0;background:var(--trend)}
+.cmp .b.us{background:var(--s1)}
+.cmp .v{font-variant-numeric:tabular-nums;text-align:right}
+.big{font-size:22px;font-weight:600;margin:6px 0 0}
+.note{color:var(--ink-2);font-size:12.5px;margin:10px 0 0}
+table.data{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:8px}
+table.data th,table.data td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right}
+table.data th:first-child,table.data td:first-child{text-align:left}
+details summary{cursor:pointer;color:var(--ink-2);font-size:12.5px;margin-top:10px}
+.hidden{display:none!important}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  aside{height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}
+  .list{max-height:240px}
+  main{padding:16px}
+  .stats{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><h1>DroughtCast</h1><p>Madhya Pradesh · drought &amp; crop yield</p></div>
+    <div class="overview" id="overview"></div>
+    <div class="tools">
+      <input id="search" type="search" placeholder="Search districts" aria-label="Search districts">
+      <select id="sort" aria-label="Sort districts"><option value="risk">By risk</option><option value="name">A–Z</option></select>
+    </div>
+    <div class="listhead"><span>District</span><span>Drought chance next month</span></div>
+    <div class="list" id="list" role="list"></div>
+  </aside>
+
+  <main>
+    <div id="banner" class="banner hidden">Demo mode: synthetic data. Add real CSVs to data/raw to see real results.</div>
+    <p id="err" class="err"></p>
+    <div class="top">
+      <div><h2 id="dname">…</h2><div class="asof" id="asof"></div></div>
+      <div class="tabs" role="tablist" aria-label="View">
+        <button role="tab" data-tab="drought" aria-selected="true">Drought</button>
+        <button role="tab" data-tab="yield" aria-selected="false">Crop yield</button>
+        <button role="tab" data-tab="accuracy" aria-selected="false">Accuracy</button>
+      </div>
+    </div>
+
+    <section id="tab-drought">
+      <div class="stats" id="stats"></div>
+      <div class="card">
+        <div class="chead">
+          <div><h3>Drought history</h3><p class="sub">SPEI-3: rainfall minus evaporation over 3 months, compared with what is normal for that time of year</p></div>
+          <div class="ctrls">
+            <div class="seg" id="view" role="group" aria-label="Chart type">
+              <button data-v="timeline" aria-pressed="true">Timeline</button><button data-v="calendar" aria-pressed="false">Calendar</button>
+            </div>
+            <div class="seg" id="range" role="group" aria-label="Time range">
+              <button data-r="5" aria-pressed="false">5y</button><button data-r="10" aria-pressed="true">10y</button><button data-r="20" aria-pressed="false">20y</button><button data-r="all" aria-pressed="false">All</button>
+            </div>
+            <button class="ghost" id="reset" hidden>Reset zoom</button>
+          </div>
+        </div>
+        <div class="chart" id="tl"></div>
+        <div class="chart hidden" id="cal"></div>
+        <div class="chead" style="margin:12px 0 0">
+          <div class="legend" id="dlegend"></div>
+          <label class="chk" id="pastwrap"><input type="checkbox" id="past"> Show past 1-month forecasts</label>
+        </div>
+        <p class="hint" id="dhint"></p>
+      </div>
+    </section>
+
+    <section id="tab-yield" class="hidden">
+      <div class="card">
+        <div class="chead">
+          <div><h3>Yield: actual vs predicted</h3><p class="sub" id="ysub">kg per hectare</p></div>
+          <div class="seg" id="crop" role="group" aria-label="Crop">
+            <button data-c="soybean" aria-pressed="true">Soybean</button><button data-c="wheat" aria-pressed="false">Wheat</button>
+          </div>
+        </div>
+        <div class="legend" id="ylegend" style="margin-bottom:8px"></div>
+        <div class="chart" id="yc"></div>
+        <p class="hint">Hover, or focus the chart and use ← →. Ringed points were more than 20% off the prediction: click one to see why.</p>
+      </div>
+      <div class="card">
+        <h3>Big misses in tested years</h3>
+        <p class="sub">Likely reasons come from the weather recorded that season. Left blank when nothing in the data explains it.</p>
+        <div class="misses" id="misses"></div>
+      </div>
+    </section>
+
+    <section id="tab-accuracy" class="hidden">
+      <div class="acc" id="acc"></div>
+    </section>
+  </main>
+</div>
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const api=p=>fetch('/api'+p).then(r=>{if(!r.ok)throw new Error(p+' returned '+r.status);return r.json()});
+const NS='http://www.w3.org/2000/svg';
+/* DOM helpers: all data text goes in as text nodes, never as HTML */
+function h(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}for(const c of kids.flat())if(c!=null)e.append(c instanceof Node?c:document.createTextNode(String(c)));return e}
+function s(tag,attrs={},parent){const e=document.createElementNS(NS,tag);for(const[k,v]of Object.entries(attrs)){if(k==='style')e.style.cssText=v;else e.setAttribute(k,v)}if(parent)parent.appendChild(e);return e}
+function txt(parent,x,y,text,anchor='start',extra=''){const t=s('text',{x,y,'text-anchor':anchor,class:'tick',style:extra},parent);t.textContent=text;return t}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt=(v,d=2)=>v==null||isNaN(v)?'–':(v>0?'+':'')+Number(v).toFixed(d);
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const mlabel=ym=>{const[y,m]=ym.split('-');return MONTHS[+m-1]+' '+y};
+const addMonths=(ym,k)=>{let[y,m]=ym.split('-').map(Number);m+=k;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return y+'-'+String(m).padStart(2,'0')};
+const mIndex=ym=>{const[y,m]=ym.split('-').map(Number);return y*12+m-1};
+const pct=p=>p==null?'–':Math.round(p*100)+'%';
+
+/* categories: status colour + shape + label, never colour alone */
+const CAT={normal:{c:'--neutral',l:'Normal'},moderate:{c:'--warning',l:'Moderate drought'},severe:{c:'--serious',l:'Severe drought'},extreme:{c:'--critical',l:'Extreme drought'}};
+const catOf=z=>z<=-2?'extreme':z<=-1.5?'severe':z<=-1?'moderate':'normal';
+function catBadge(k){
+  const svg=s('svg',{width:12,height:12,viewBox:'0 0 12 12','aria-hidden':'true'});
+  const shape=k==='normal'?s('circle',{cx:6,cy:6,r:4},svg):k==='extreme'?s('path',{d:'M6 1 L11 6 L6 11 L1 6Z'},svg):s('path',{d:'M6 1.5 L11 10.5 L1 10.5Z'},svg);
+  shape.style.fill=`var(${CAT[k].c})`;
+  return h('span',{class:'cat'},svg,CAT[k].l);
+}
+
+/* diverging scale: dry red <-> neutral grey <-> wet blue */
+const hex2rgb=x=>{x=x.replace('#','');return[0,2,4].map(i=>parseInt(x.slice(i,i+2),16))};
+let STOPS=null;
+function divColor(z){
+  STOPS=STOPS||[[-2.5,'--d3'],[-1.5,'--d2'],[-.6,'--d1'],[0,'--mid'],[.6,'--w1'],[1.5,'--w2'],[2.5,'--w3']].map(([v,n])=>[v,hex2rgb(css(n))]);
+  z=Math.max(-2.5,Math.min(2.5,z));
+  for(let i=1;i<STOPS.length;i++)if(z<=STOPS[i][0]){const[a,ca]=STOPS[i-1],[b,cb]=STOPS[i],t=(z-a)/(b-a);return'rgb('+ca.map((c,j)=>Math.round(c+(cb[j]-c)*t))+')'}
+  return'rgb('+STOPS[STOPS.length-1][1]+')';
+}
+
+/* tooltip: title, optional badge, value rows (value leads), optional reason */
+const tip=$('#tip');
+function showTip(x,y,title,rows,why,badge){
+  tip.replaceChildren(h('div',{class:'t'},title));
+  if(badge)tip.append(h('div',{class:'x'},badge));
+  rows.forEach(([key,color,val,dash])=>tip.append(h('div',{class:'r'},
+    h('span',{class:'k'},color?h('i',{style:`background:${dash?`repeating-linear-gradient(90deg,${color} 0 4px,transparent 4px 6px)`:color}`}):null,key),h('b',{},val))));
+  if(why)tip.append(h('div',{class:'why'},why));
+  tip.style.display='block';
+  const r=tip.getBoundingClientRect();let L=x+16,T=y+12;
+  if(L+r.width>innerWidth-8)L=x-r.width-16;if(T+r.height>innerHeight-8)T=innerHeight-r.height-8;
+  tip.style.left=Math.max(8,L)+'px';tip.style.top=Math.max(8,T)+'px';
+}
+const hideTip=()=>{tip.style.display='none'};
+
+/* state */
+const st={district:null,tab:'drought',crop:'soybean',view:'timeline',range:'10',zoom:null,past:false,pin:null};
+let M,FC=[],DIST=[],HIST=[],BT=[],YLD=[];
+const main=document.querySelector('main');
+const setHash=()=>{if(st.district)history.replaceState(null,'','#'+new URLSearchParams({d:st.district,tab:st.tab,crop:st.crop,view:st.view,range:st.range}))};
+
+/* ---------- sidebar ---------- */
+function renderList(scroll){
+  const q=$('#search').value.trim().toLowerCase(),byRisk=$('#sort').value==='risk';
+  const rows=DIST.filter(d=>d.toLowerCase().includes(q)).map(d=>({d,f:FC.find(r=>r.district===d)}));
+  rows.sort((a,b)=>byRisk?((b.f?.p_drought_lead1??-1)-(a.f?.p_drought_lead1??-1))||a.d.localeCompare(b.d):a.d.localeCompare(b.d));
+  $('#list').replaceChildren(...rows.map(({d,f})=>{
+    const p=f?.p_drought_lead1;
+    return h('button',{class:'drow',role:'listitem','aria-current':String(d===st.district),'aria-label':`${d}, ${pct(p)} chance of drought next month`,onclick:()=>select(d)},
+      h('span',{class:'nm'},d),h('span',{class:'pct'},pct(p)),
+      h('span',{class:'bar'},h('i',{style:`width:${p==null?0:Math.max(2,p*100)}%`})));
+  }));
+  if(!rows.length)$('#list').append(h('p',{class:'empty',style:'padding:8px 10px'},'No district matches.'));
+  if(scroll)$('#list [aria-current="true"]')?.scrollIntoView({block:'nearest'});
+}
+function renderOverview(){
+  const n=FC.length,atRisk=FC.filter(r=>r.p_drought_lead1>=0.5).length,now=FC.filter(r=>r.spei3_now<=-1).length;
+  $('#overview').replaceChildren(h('b',{},atRisk+' of '+n),h('span',{},'districts likely (≥50%) to be in drought next month'),
+    h('div',{style:'margin-top:6px;color:var(--ink-2)'},now+' in drought now'+(FC[0]?' · data to '+mlabel(FC[0].as_of):'')));
+}
+
+/* ---------- selection & tabs ---------- */
+const loadYield=()=>api('/yield/'+st.crop+'/'+encodeURIComponent(st.district)).catch(()=>[]);
+async function select(d){
+  st.district=d;st.zoom=null;st.pin=null;renderList(true);setHash();
+  $('#dname').textContent=d;
+  const f=FC.find(r=>r.district===d);$('#asof').textContent=f?'Latest data: '+mlabel(f.as_of):'';
+  main.style.opacity=.5;  // keep the previous frame while loading
+  try{
+    [HIST,BT,YLD]=await Promise.all([api('/drought/history/'+encodeURIComponent(d)+'?months=600'),api('/drought/backtest/'+encodeURIComponent(d)).catch(()=>[]),loadYield()]);
+    $('#err').textContent='';renderAll();
+  }catch(e){$('#err').textContent='Could not load '+d+': '+e.message}
+  main.style.opacity=1;
+}
+function setTab(t){
+  st.tab=t;document.querySelectorAll('.tabs button').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.tab===t));b.tabIndex=b.dataset.tab===t?0:-1});
+  ['drought','yield','accuracy'].forEach(k=>$('#tab-'+k).classList.toggle('hidden',k!==t));
+  setHash();renderAll();
+}
+function renderAll(){hideTip();if(!M)return;if(st.tab==='drought')renderDrought();else if(st.tab==='yield')renderYield();else renderAccuracy()}
+
+/* ---------- drought tab ---------- */
+function renderStats(){
+  const f=FC.find(r=>r.district===st.district);
+  if(!f){$('#stats').replaceChildren();return}
+  const stat=(lbl,z,p)=>h('div',{class:'stat'},h('div',{class:'lbl'},lbl),h('div',{class:'val'},fmt(z)),
+    h('div',{class:'meta'},catBadge(catOf(z)),p==null?null:h('span',{},pct(p)+' chance of drought')),
+    p==null?null:h('div',{class:'prob',role:'img','aria-label':pct(p)+' chance of drought'},h('i',{style:`width:${Math.max(1,p*100)}%`})));
+  $('#stats').replaceChildren(
+    stat('Now · '+mlabel(f.as_of),f.spei3_now,null),
+    stat('Next month · '+mlabel(addMonths(f.as_of,1)),f.spei3_lead1,f.p_drought_lead1),
+    stat('In 2 months · '+mlabel(addMonths(f.as_of,2)),f.spei3_lead2,f.p_drought_lead2));
+}
+function visibleHist(){
+  if(!HIST.length)return[];
+  if(st.zoom)return HIST.filter(p=>p.date>=st.zoom[0]&&p.date<=st.zoom[1]);
+  if(st.range==='all')return HIST;
+  const from=addMonths(HIST[HIST.length-1].date,-12*+st.range+1);return HIST.filter(p=>p.date>=from);
+}
+function renderDrought(){
+  renderStats();
+  document.querySelectorAll('#view button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===st.view)));
+  document.querySelectorAll('#range button').forEach(b=>b.setAttribute('aria-pressed',String(!st.zoom&&b.dataset.r===st.range)));
+  $('#reset').hidden=!st.zoom;
+  $('#tl').classList.toggle('hidden',st.view!=='timeline');$('#cal').classList.toggle('hidden',st.view!=='calendar');
+  $('#pastwrap').classList.toggle('hidden',st.view!=='timeline'||!BT.length);
+  const L=$('#dlegend');
+  if(st.view==='calendar')L.replaceChildren(h('span',{},'Drier',h('span',{class:'grad',style:`background:linear-gradient(90deg,${[-2.5,-1.5,-.6,0,.6,1.5,2.5].map(divColor).join(',')})`}),'Wetter'));
+  else L.replaceChildren(
+    h('span',{},h('span',{class:'grad',style:'width:14px;height:10px;background:var(--dry-fill);border-top:2px solid var(--dry)'}),'Drier than normal'),
+    h('span',{},h('span',{class:'grad',style:'width:14px;height:10px;background:var(--wet-fill);border-top:2px solid var(--wet)'}),'Wetter than normal'),
+    h('span',{},h('span',{class:'sw',style:'border-top:2px dashed var(--s2)'}),'Forecast'));
+  $('#dhint').textContent=st.view==='timeline'
+    ?'Drag across the chart to zoom in · hover, or focus the chart and use ← →, for values · the dashed orange line at the right is the forecast for the next 3 months'
+    :'Each square is one month. Click a month or year to open it on the timeline.';
+  st.view==='timeline'?drawTimeline():drawCalendar();
+}
+function drawTimeline(){
+  const box=$('#tl');box.replaceChildren();
+  const data=visibleHist();if(!data.length){box.append(h('p',{class:'empty'},'No history for this district.'));return}
+  const f=FC.find(r=>r.district===st.district);
+  const showFc=!!f&&data[data.length-1].date===HIST[HIST.length-1].date;
+  const fc=showFc?[1,2,3].map(k=>({date:addMonths(f.as_of,k),v:f['spei3_lead'+k],p:f['p_drought_lead'+k]})).filter(p=>p.v!=null):[];
+  const W=box.clientWidth||800,H=290,m={l:34,r:84,t:16,b:26},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  // observed months share the width; the forecast gets its own readable slot at the right
+  const i0=mIndex(data[0].date),iL=mIndex(data[data.length-1].date);
+  const fw=fc.length?Math.max(70,iw*fc.length/(iL-i0+fc.length)):0,ow=iw-fw;
+  const X=ym=>{const k=mIndex(ym);return k<=iL?m.l+(k-i0)/Math.max(1,iL-i0)*ow:m.l+ow+(k-iL)/fc.length*fw},Y=v=>m.t+(3-Math.max(-3,Math.min(3,v)))/6*ih;
+  const svg=s('svg',{viewBox:`0 0 ${W} ${H}`,height:H,tabindex:0,role:'img','aria-label':'Drought index timeline for '+st.district+'. Use left and right arrow keys to read values.'});box.appendChild(svg);
+  const id='c'+Math.random().toString(36).slice(2,7),defs=s('defs',{},svg);
+  s('rect',{x:0,y:0,width:W,height:Y(0)},s('clipPath',{id:id+'w'},defs));
+  s('rect',{x:0,y:Y(0),width:W,height:H},s('clipPath',{id:id+'d'},defs));
+  if(fc.length){const x0=X(data[data.length-1].date);s('rect',{x:x0,y:m.t,width:m.l+iw-x0,height:ih,style:'fill:var(--band)'},svg);txt(svg,(x0+m.l+iw)/2,m.t+12,'Forecast','middle')}
+  [3,2,1,0,-1,-2,-3].forEach(v=>{s('line',{x1:m.l,x2:m.l+iw,y1:Y(v),y2:Y(v),style:`stroke:var(${v===0?'--axis':'--grid'})`},svg);txt(svg,m.l-6,Y(v)+3.5,v>0?'+'+v:String(v),'end')});
+  [[-1,'moderate'],[-1.5,'severe'],[-2,'extreme']].forEach(([v,k])=>{s('line',{x1:m.l,x2:m.l+iw,y1:Y(v),y2:Y(v),style:`stroke:var(${CAT[k].c});stroke-dasharray:3 3`},svg);txt(svg,m.l+iw+8,Y(v)+3.5,CAT[k].l.replace(' drought',''))});
+  txt(svg,m.l+iw+8,Y(1.5)+3.5,'Wetter ↑');txt(svg,m.l+iw+8,Y(-2.7)+3.5,'Drier ↓');
+  const years=[...new Set(data.map(p=>+p.date.slice(0,4)))],step=Math.max(1,Math.ceil(years.length/(iw/64)));
+  years.filter((y,i)=>i%step===0).forEach(y=>{const ym=y+'-01';if(mIndex(ym)<i0)return;const x=X(ym);
+    s('line',{x1:x,x2:x,y1:m.t+ih,y2:m.t+ih+4,style:'stroke:var(--axis)'},svg);txt(svg,x,H-8,String(y),'middle')});
+  const pts=data.map(p=>[X(p.date),Y(p.spei3)]);
+  const area='M'+pts[0][0]+','+Y(0)+pts.map(p=>'L'+p[0]+','+p[1]).join('')+'L'+pts[pts.length-1][0]+','+Y(0)+'Z';
+  s('path',{d:area,'clip-path':`url(#${id}w)`,style:'fill:var(--wet-fill)'},svg);
+  s('path',{d:area,'clip-path':`url(#${id}d)`,style:'fill:var(--dry-fill)'},svg);
+  const line='M'+pts.map(p=>p.join(',')).join('L');
+  s('path',{d:line,'clip-path':`url(#${id}w)`,style:'fill:none;stroke:var(--wet);stroke-width:1.5;stroke-linejoin:round'},svg);
+  s('path',{d:line,'clip-path':`url(#${id}d)`,style:'fill:none;stroke:var(--dry);stroke-width:1.5;stroke-linejoin:round'},svg);
+  const btMap=new Map(BT.map(r=>[r.month,r]));
+  if(st.past){const bp=data.filter(p=>btMap.has(p.date)).map(p=>[X(p.date),Y(btMap.get(p.date).spei3_forecast)]);
+    if(bp.length)s('path',{d:'M'+bp.map(p=>p.join(',')).join('L'),style:'fill:none;stroke:var(--s2);stroke-width:1.5;stroke-dasharray:2 3'},svg)}
+  if(fc.length){const lp=data[data.length-1],fp=[[X(lp.date),Y(lp.spei3)],...fc.map(p=>[X(p.date),Y(p.v)])];
+    s('path',{d:'M'+fp.map(p=>p.join(',')).join('L'),style:'fill:none;stroke:var(--s2);stroke-width:2;stroke-dasharray:5 4'},svg);
+    fc.forEach(p=>s('circle',{cx:X(p.date),cy:Y(p.v),r:4,style:'fill:var(--surface);stroke:var(--s2);stroke-width:2'},svg))}
+  // interaction
+  const all=[...data.map(p=>({date:p.date,v:p.spei3,kind:'obs'})),...fc.map(p=>({date:p.date,v:p.v,p:p.p,kind:'fc'}))];
+  const cross=s('line',{y1:m.t,y2:m.t+ih,style:'stroke:var(--ink-2);display:none'},svg);
+  const dot=s('circle',{r:5,style:'fill:var(--surface);stroke-width:2;display:none'},svg);
+  const brush=s('rect',{y:m.t,height:ih,style:'fill:var(--sel);stroke:var(--accent);display:none'},svg);
+  const hit=s('rect',{x:m.l,y:m.t,width:iw,height:ih,style:'fill:transparent;cursor:crosshair'},svg);
+  let cur=-1,drag=null;
+  const toSvg=e=>{const r=svg.getBoundingClientRect();return(e.clientX-r.left)*W/r.width};
+  const nearest=px=>{let b=0,bd=1e9;all.forEach((p,i)=>{const q=Math.abs(X(p.date)-px);if(q<bd){bd=q;b=i}});return b};
+  const clear=()=>{hideTip();cross.style.display='none';dot.style.display='none'};
+  function focus(i,cx,cy){
+    cur=i;const p=all[i],x=X(p.date),y=Y(p.v);
+    cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.style.display='';
+    dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.style.display='';dot.style.stroke=p.kind==='fc'?'var(--s2)':p.v<0?'var(--dry)':'var(--wet)';
+    const rows=[[p.kind==='fc'?'Forecast SPEI-3':'SPEI-3',p.kind==='fc'?css('--s2'):null,fmt(p.v),p.kind==='fc']];
+    let why=null;
+    if(p.kind==='fc')rows.push(['Chance of drought',null,pct(p.p)]);
+    else if(st.past){const b=btMap.get(p.date);if(b){rows.push(['Forecast a month earlier',css('--s2'),fmt(b.spei3_forecast),true]);if(b.reason)why='Big miss: '+b.reason}}
+    const r=svg.getBoundingClientRect();
+    showTip(cx??r.left+x*r.width/W,cy??r.top+y*r.height/H,mlabel(p.date)+(p.kind==='fc'?' · forecast':''),rows,why,catBadge(catOf(p.v)));
+  }
+  hit.addEventListener('pointerdown',e=>{drag={x0:toSvg(e)};hit.setPointerCapture(e.pointerId)});
+  hit.addEventListener('pointermove',e=>{const x=toSvg(e);
+    if(drag){const a=Math.min(drag.x0,x),b=Math.max(drag.x0,x);brush.setAttribute('x',a);brush.setAttribute('width',b-a);brush.style.display=b-a>4?'':'none';if(b-a>4)clear();else focus(nearest(x),e.clientX,e.clientY);return}
+    focus(nearest(x),e.clientX,e.clientY)});
+  hit.addEventListener('pointerup',e=>{if(!drag)return;const x=toSvg(e),a=Math.min(drag.x0,x),b=Math.max(drag.x0,x);drag=null;brush.style.display='none';
+    if(b-a<=12)return;
+    const obs=data.map(p=>p.date);let lo=all[nearest(a)].date,hi=all[nearest(b)].date;
+    if(lo<obs[0])lo=obs[0];if(hi>obs[obs.length-1])hi=obs[obs.length-1];
+    if(mIndex(hi)-mIndex(lo)>=3){st.zoom=[lo,hi];renderDrought()}});
+  hit.addEventListener('pointerleave',()=>{if(!drag)clear()});
+  svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();
+    cur=e.key==='Home'?0:e.key==='End'?all.length-1:Math.max(0,Math.min(all.length-1,(cur<0?all.length-1:cur)+(e.key==='ArrowLeft'?-1:1)));focus(cur)});
+  svg.addEventListener('blur',clear);
+}
+function drawCalendar(){
+  const box=$('#cal');box.replaceChildren();
+  const data=visibleHist();if(!data.length){box.append(h('p',{class:'empty'},'No history for this district.'));return}
+  const byYear=new Map();data.forEach(p=>{const y=+p.date.slice(0,4);if(!byYear.has(y))byYear.set(y,{});byYear.get(y)[+p.date.slice(5,7)]=p.spei3});
+  const years=[...byYear.keys()].sort((a,b)=>b-a);
+  const W=box.clientWidth||800,cw=Math.min(56,(W-56)/12),ch=Math.max(12,Math.min(26,cw*.5)),gap=2,H=26+years.length*(ch+gap);
+  const svg=s('svg',{viewBox:`0 0 ${W} ${H}`,height:H,role:'img','aria-label':'Monthly drought calendar for '+st.district});box.appendChild(svg);
+  MONTHS.forEach((mo,i)=>txt(svg,48+i*cw+cw/2,14,mo,'middle'));
+  years.forEach((y,r)=>{const yy=26+r*(ch+gap);
+    const lab=txt(svg,40,yy+ch/2+4,String(y),'end','cursor:pointer');lab.addEventListener('click',()=>openYear(y));
+    for(let mo=1;mo<=12;mo++){const v=byYear.get(y)[mo];if(v==null)continue;
+      const c=s('rect',{x:48+(mo-1)*cw+gap/2,y:yy,width:cw-gap,height:ch,rx:3,style:`fill:${divColor(v)};cursor:pointer`},svg);
+      c.addEventListener('pointermove',e=>{c.style.stroke='var(--ink)';c.style.strokeWidth='1.5';showTip(e.clientX,e.clientY,MONTHS[mo-1]+' '+y,[['SPEI-3',null,fmt(v)]],null,catBadge(catOf(v)))});
+      c.addEventListener('pointerleave',()=>{c.style.stroke='';hideTip()});
+      c.addEventListener('click',()=>openYear(y));}
+  });
+}
+function openYear(y){const lo=HIST[0].date,hi=HIST[HIST.length-1].date;let a=(y-1)+'-07',b=(y+1)+'-06';if(a<lo)a=lo;if(b>hi)b=hi;st.zoom=[a,b];st.view='timeline';hideTip();renderDrought()}
+
+/* ---------- yield tab ---------- */
+function renderYield(){
+  document.querySelectorAll('#crop button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===st.crop)));
+  const mt=M.yield?.[st.crop];
+  $('#ysub').textContent='kg per hectare'+(mt?' · '+(mt.model.endsWith('_trend')?'prediction = yield trend (weather did not make it more accurate for this crop)':'prediction = yield trend adjusted for the season’s weather'):'');
+  $('#ylegend').replaceChildren(
+    h('span',{},h('span',{class:'sw',style:'border-top:2px solid var(--s1)'}),'Actual'),
+    h('span',{},h('span',{class:'sw',style:'border-top:2px dashed var(--s2)'}),'Predicted'),
+    h('span',{},h('span',{class:'sw',style:'border-top:2px dotted var(--trend)'}),'Trend'),
+    h('span',{},h('span',{style:'display:inline-block;width:14px;height:12px;background:var(--band);border:1px solid var(--line)'}),'Tested on unseen years'));
+  drawYield();renderMisses();
+}
+function drawYield(){
+  const box=$('#yc');box.replaceChildren();
+  const d=YLD.filter(r=>r.yield_kg_ha!=null&&r.predicted!=null);
+  if(!d.length){box.append(h('p',{class:'empty'},'No yield data for this crop in this district.'));return}
+  const W=box.clientWidth||800,H=300,m={l:48,r:76,t:12,b:26},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const y0=d[0].year,y1=d[d.length-1].year,span=Math.max(1,y1-y0),vmax=Math.max(...d.flatMap(r=>[r.yield_kg_ha,r.predicted,r.trend]))*1.08;
+  const stepV=[100,200,250,500,1000,2000].find(k=>vmax/k<=6)||2000,top=Math.ceil(vmax/stepV)*stepV;
+  const X=y=>m.l+(y-y0)/span*iw,Y=v=>m.t+ih-v/top*ih;
+  const svg=s('svg',{viewBox:`0 0 ${W} ${H}`,height:H,tabindex:0,role:'img','aria-label':st.crop+' yield chart for '+st.district+'. Use left and right arrow keys to read values.'});box.appendChild(svg);
+  const test=d.filter(r=>r.split==='test');
+  if(test.length){const half=iw/span/2,a=Math.max(m.l,X(test[0].year)-half),b=Math.min(m.l+iw,X(test[test.length-1].year)+half);
+    s('rect',{x:a,y:m.t,width:b-a,height:ih,style:'fill:var(--band)'},svg)}
+  for(let v=0;v<=top;v+=stepV){s('line',{x1:m.l,x2:m.l+iw,y1:Y(v),y2:Y(v),style:`stroke:var(${v===0?'--axis':'--grid'})`},svg);txt(svg,m.l-6,Y(v)+3.5,v.toLocaleString(),'end')}
+  const step=Math.max(1,Math.ceil((span+1)/(iw/52)));
+  for(let y=y0;y<=y1;y+=step)txt(svg,X(y),H-8,String(y),'middle');
+  const path=(k,style)=>{const p=d.filter(r=>r[k]!=null);if(p.length)s('path',{d:'M'+p.map(r=>X(r.year)+','+Y(r[k])).join('L'),style:'fill:none;stroke-linejoin:round;'+style},svg)};
+  path('trend','stroke:var(--trend);stroke-width:1.5;stroke-dasharray:1.5 3.5;stroke-linecap:round');
+  path('predicted','stroke:var(--s2);stroke-width:2;stroke-dasharray:6 4');
+  path('yield_kg_ha','stroke:var(--s1);stroke-width:2');
+  const big=r=>Math.abs(r.deviation_pct)>20;
+  d.forEach(r=>big(r)?s('circle',{cx:X(r.year),cy:Y(r.yield_kg_ha),r:6,style:'fill:var(--surface);stroke:var(--s1);stroke-width:2'},svg)
+                     :s('circle',{cx:X(r.year),cy:Y(r.yield_kg_ha),r:2.5,style:'fill:var(--s1)'},svg));
+  const last=d[d.length-1],labs=[['Actual','yield_kg_ha'],['Predicted','predicted'],['Trend','trend']].filter(([,k])=>last[k]!=null).map(([n,k])=>({n,y:Y(last[k])})).sort((a,b)=>a.y-b.y);
+  for(let i=1;i<labs.length;i++)if(labs[i].y-labs[i-1].y<13)labs[i].y=labs[i-1].y+13;
+  labs.forEach(l=>txt(svg,m.l+iw+8,l.y+4,l.n,'start','fill:var(--ink)'));
+  const cross=s('line',{y1:m.t,y2:m.t+ih,style:'stroke:var(--ink-2);display:none'},svg);
+  const hl=s('circle',{r:7,style:'fill:none;stroke:var(--ink);stroke-width:2;display:none'},svg);
+  const hit=s('rect',{x:m.l-10,y:m.t,width:iw+20,height:ih,style:'fill:transparent;cursor:pointer'},svg);
+  let cur=-1;
+  const mark=i=>{const x=X(d[i].year);cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.style.display='';hl.setAttribute('cx',x);hl.setAttribute('cy',Y(d[i].yield_kg_ha));hl.style.display=''};
+  const clear=()=>{hideTip();if(st.pin==null){cross.style.display='none';hl.style.display='none'}else{const i=d.findIndex(r=>r.year===st.pin);if(i>=0)mark(i)}};
+  function focus(i,cx,cy){
+    cur=i;const r=d[i];mark(i);
+    const rows=[['Actual',css('--s1'),Math.round(r.yield_kg_ha).toLocaleString()],['Predicted',css('--s2'),Math.round(r.predicted).toLocaleString(),true],
+      ['Trend',css('--trend'),Math.round(r.trend).toLocaleString(),true],['Off by',null,(r.deviation_pct>0?'+':'')+r.deviation_pct+'%']];
+    const rc=svg.getBoundingClientRect();
+    showTip(cx??rc.left+X(r.year)*rc.width/W,cy??rc.top+Y(r.yield_kg_ha)*rc.height/H,r.year+(r.split==='test'?' · tested on an unseen year':' · training year'),rows,
+      big(r)?(r.reason?'Likely reason: '+r.reason:'No clear reason in the weather data'):null);
+  }
+  const nearest=px=>{let b=0,bd=1e9;d.forEach((r,i)=>{const q=Math.abs(X(r.year)-px);if(q<bd){bd=q;b=i}});return b};
+  const toSvg=e=>{const rc=svg.getBoundingClientRect();return(e.clientX-rc.left)*W/rc.width};
+  hit.addEventListener('pointermove',e=>focus(nearest(toSvg(e)),e.clientX,e.clientY));
+  hit.addEventListener('pointerleave',clear);
+  hit.addEventListener('click',e=>{const r=d[nearest(toSvg(e))];if(big(r)&&r.split==='test'){st.pin=st.pin===r.year?null:r.year;renderMisses(true)}});
+  svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();
+    cur=e.key==='Home'?0:e.key==='End'?d.length-1:Math.max(0,Math.min(d.length-1,(cur<0?d.length-1:cur)+(e.key==='ArrowLeft'?-1:1)));focus(cur)});
+  svg.addEventListener('blur',clear);
+  clear();
+}
+function renderMisses(scroll){
+  const rows=YLD.filter(r=>r.split==='test'&&Math.abs(r.deviation_pct)>20).sort((a,b)=>Math.abs(b.deviation_pct)-Math.abs(a.deviation_pct));
+  const box=$('#misses');
+  if(!rows.length){box.replaceChildren(h('p',{class:'empty'},'No tested year was more than 20% off.'));return}
+  box.replaceChildren(...rows.map(r=>h('button',{class:'miss','aria-pressed':String(st.pin===r.year),onclick:()=>{st.pin=st.pin===r.year?null:r.year;drawYield();renderMisses()}},
+    h('span',{class:'yr'},r.year),h('span',{class:'off'},(r.deviation_pct>0?'+':'')+r.deviation_pct+'%'),
+    h('span',{class:'rs'},r.reason?r.reason.split('; ').join(' · '):'No clear reason in the weather data'))));
+  if(scroll){const el=box.querySelector('[aria-pressed="true"]');if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})}
+}
+
+/* ---------- accuracy tab ---------- */
+function compare(rows){
+  const max=Math.max(...rows.map(r=>r[1]));
+  return h('div',{class:'cmp'},...rows.flatMap(([n,v,us])=>[h('span',{},n),h('span',{},h('div',{class:'b'+(us?' us':''),style:`width:${Math.max(2,v/max*100)}%`})),h('span',{class:'v'},v<10?v.toFixed(2):Math.round(v).toLocaleString())]));
+}
+function renderAccuracy(){
+  const box=$('#acc');box.replaceChildren();
+  const L=M.drought.leads,yrs=M.test_years||[],span=yrs.length?yrs[0]+'–'+yrs[yrs.length-1]:'';
+  [['1','Next-month drought forecast'],['2','2-month drought forecast']].forEach(([k,title])=>{const v=L[k];if(!v)return;const e=v.models[M.drought_model];
+    box.append(h('div',{class:'card'},h('h3',{},title),
+      h('p',{class:'big'},Math.round(v.skill_vs_persistence*100)+'% smaller error'),h('p',{class:'sub'},'than assuming conditions stay the same'),
+      compare([['DroughtCast',e.rmse,true],['No change',v.persistence.rmse],['Always normal',v.climatology_rmse]]),
+      h('p',{class:'note'},'Bars show average error (RMSE in SPEI units, lower is better). Drought months caught, F1: '+e.f1.toFixed(2)+' vs '+v.persistence.f1.toFixed(2)+' for “no change”.')))});
+  if(L['3'])box.append(h('div',{class:'card'},h('h3',{},'3-month drought forecast'),h('p',{class:'big'},'No real skill'),
+    h('p',{class:'note'},'Three months ahead, the forecast is no better than assuming a normal season. It is shown for completeness only.')));
+  Object.entries(M.yield).forEach(([c,v])=>{const trendOnly=v.model.endsWith('_trend');
+    box.append(h('div',{class:'card'},h('h3',{},c[0].toUpperCase()+c.slice(1)+' yield'),
+      h('p',{class:'big'},'±'+Math.round(v.rmse).toLocaleString()+' kg/ha'),h('p',{class:'sub'},'typical error · '+Math.round(v.mape*100)+'% average miss'),
+      trendOnly?h('p',{class:'note'},'Uses the yield trend only: no weather-based model beat it in testing.'):compare([['DroughtCast',v.rmse,true],['Trend only',v.rmse_trend]]),
+      h('p',{class:'note'},v.large_misses_explained+' of '+v.large_misses+' big misses (more than 20% off) have a likely weather reason.')))});
+  box.append(h('div',{class:'card',style:'grid-column:1/-1'},h('h3',{},'How this is tested'),
+    h('p',{class:'note'},'Each year from '+span+' is predicted by a model trained only on earlier years, then compared with what actually happened. Scores are pooled over all those years.'),
+    h('details',{},h('summary',{},'Next-month drought error by year'),
+      h('table',{class:'data'},h('thead',{},h('tr',{},h('th',{},'Year'),h('th',{},'DroughtCast'),h('th',{},'No change'))),
+        h('tbody',{},...Object.entries(L['1'].by_year_rmse).map(([y,v])=>h('tr',{},h('td',{},y),h('td',{},v.model.toFixed(2)),h('td',{},v.persistence.toFixed(2)))))))));
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$('.tabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;const t=['drought','yield','accuracy'],n=t[(t.indexOf(st.tab)+(e.key==='ArrowRight'?1:2))%3];setTab(n);$(`[data-tab="${n}"]`).focus()});
+document.querySelectorAll('#view button').forEach(b=>b.onclick=()=>{st.view=b.dataset.v;setHash();renderDrought()});
+document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{st.range=b.dataset.r;st.zoom=null;setHash();renderDrought()});
+$('#reset').onclick=()=>{st.zoom=null;renderDrought()};
+$('#past').onchange=e=>{st.past=e.target.checked;renderDrought()};
+document.querySelectorAll('#crop button').forEach(b=>b.onclick=async()=>{st.crop=b.dataset.c;st.pin=null;setHash();YLD=await loadYield();renderYield()});
+$('#search').oninput=()=>renderList();$('#sort').onchange=()=>renderList(true);
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(renderAll,150)});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{STOPS=null;renderAll()});
+
+(async()=>{try{
+  [M,DIST,FC]=await Promise.all([api('/metrics'),api('/districts'),api('/drought/forecast')]);
+  if(M.data_source!=='real')$('#banner').classList.remove('hidden');
+  renderOverview();
+  const q=new URLSearchParams(location.hash.slice(1));
+  if(['soybean','wheat'].includes(q.get('crop')))st.crop=q.get('crop');
+  if(['drought','yield','accuracy'].includes(q.get('tab')))st.tab=q.get('tab');
+  if(['timeline','calendar'].includes(q.get('view')))st.view=q.get('view');
+  if(['5','10','20','all'].includes(q.get('range')))st.range=q.get('range');
+  document.querySelectorAll('.tabs button').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.tab===st.tab));b.tabIndex=b.dataset.tab===st.tab?0:-1});
+  ['drought','yield','accuracy'].forEach(k=>$('#tab-'+k).classList.toggle('hidden',k!==st.tab));
+  const risky=[...FC].sort((a,b)=>b.p_drought_lead1-a.p_drought_lead1)[0];
+  await select(DIST.includes(q.get('d'))?q.get('d'):(risky?.district||DIST[0]));
+}catch(e){$('#err').textContent='Could not load data: '+e.message}})();
+</script>
+</body>
+</html>
